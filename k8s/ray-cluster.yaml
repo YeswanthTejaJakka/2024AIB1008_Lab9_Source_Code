@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ray-head
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: ray-head
+  template:
+    metadata:
+      labels:
+        component: ray-head
+        app: backend
+    spec:
+      containers:
+      - name: backend
+        image: backend-api:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        - containerPort: 6379 # GCS port
+        - containerPort: 10001 # Client port
+        env:
+        - name: RAY_TYPE
+          value: "head"
+        volumeMounts:
+        - mountPath: /dev/shm
+          name: dshm
+        resources:
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+      volumes:
+      - name: dshm
+        emptyDir:
+          medium: Memory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ray-head
+spec:
+  selector:
+    component: ray-head
+  ports:
+    - name: gcs
+      port: 6379
+      targetPort: 6379
+    - name: client
+      port: 10001
+      targetPort: 10001
+    - name: api
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ray-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      component: ray-worker
+  template:
+    metadata:
+      labels:
+        component: ray-worker
+    spec:
+      containers:
+      - name: ray-worker
+        image: backend-api:latest
+        imagePullPolicy: IfNotPresent
+        command: ["ray", "start", "--address=ray-head:6379", "--block"]
+        volumeMounts:
+        - mountPath: /dev/shm
+          name: dshm
+        resources:
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+          requests:
+            cpu: "500m"
+            memory: "512Mi"
+      volumes:
+      - name: dshm
+        emptyDir:
+          medium: Memory
